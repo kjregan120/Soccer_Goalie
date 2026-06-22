@@ -1,0 +1,1764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no"/>
+  <title>Simple Goalkeeper Position Optimizer</title>
+  <style>
+    :root {
+      --bg: #07101f;
+      --panel: #111a2e;
+      --panel2: #17223a;
+      --text: #e8eefc;
+      --muted: #a9b6d3;
+      --line: #2b3b61;
+      --accent: #69a7ff;
+      --open: #ff6b6b;
+      --blocked: #61d394;
+      --pyramid: #ffd166;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+
+    #app {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #controls {
+      background: linear-gradient(180deg, var(--panel), #0c1324);
+      border-right: 1px solid var(--line);
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    #stage {
+      position: relative;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      cursor: grab;
+    }
+
+    canvas.dragging {
+      cursor: grabbing;
+    }
+
+    h1 {
+      font-size: 19px;
+      line-height: 1.2;
+      margin: 0 0 8px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.4;
+      margin-bottom: 14px;
+    }
+
+    .section {
+      background: rgba(255,255,255,0.035);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 13px;
+      padding: 13px;
+      margin-bottom: 12px;
+    }
+
+    .section h2 {
+      font-size: 14px;
+      margin: 0 0 10px;
+    }
+
+    label {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin: 8px 0 5px;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 78px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    input[type="number"] {
+      width: 100%;
+      background: var(--panel2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 13px;
+    }
+
+    input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+    }
+
+    .checkrow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+      font-size: 13px;
+      margin: 9px 0;
+    }
+
+    button {
+      width: 100%;
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 10px;
+      margin-top: 8px;
+      background: var(--accent);
+      color: #06111f;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #263757;
+      color: var(--text);
+      border: 1px solid #35507e;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .metric {
+      background: rgba(255,255,255,0.045);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 11px;
+      padding: 9px;
+    }
+
+    .metric strong {
+      display: block;
+      font-size: 18px;
+    }
+
+    .metric span {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+      margin-top: 8px;
+    }
+
+    .legend, .keyboard {
+      position: absolute;
+      background: rgba(8, 12, 22, 0.84);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 13px;
+      padding: 11px 13px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .legend {
+      left: 14px;
+      bottom: 14px;
+      max-width: 390px;
+    }
+
+    .keyboard {
+      right: 14px;
+      bottom: 14px;
+      max-width: 280px;
+    }
+
+    .legend-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin: 4px 0;
+    }
+
+    .swatch {
+      width: 14px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .open { background: rgba(255, 107, 107, 0.75); }
+    .blocked { background: rgba(97, 211, 148, 0.78); }
+    .pyramid { background: rgba(255, 209, 102, 0.9); }
+    .blue { background: rgba(105, 167, 255, 0.9); }
+
+    .kbd {
+      display: inline-block;
+      min-width: 22px;
+      padding: 2px 6px;
+      margin: 1px;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: var(--text);
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    @media (max-width: 900px) {
+      body { overflow: auto; }
+      #app { grid-template-columns: 1fr; grid-template-rows: auto 65vh; }
+      #controls { border-right: 0; border-bottom: 1px solid var(--line); }
+    }
+  
+    /* Mobile / iPhone optimization */
+    .mobile-pad {
+      display: none;
+      position: absolute;
+      right: max(12px, env(safe-area-inset-right));
+      bottom: max(88px, calc(88px + env(safe-area-inset-bottom)));
+      z-index: 10;
+      grid-template-columns: 52px 52px 52px;
+      grid-template-rows: 52px 52px 52px;
+      gap: 8px;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .move-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(8, 12, 22, 0.82);
+      color: var(--text);
+      font-size: 22px;
+      font-weight: 800;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.22);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+      padding: 0;
+    }
+
+    .move-btn:active {
+      transform: scale(0.96);
+      filter: brightness(1.25);
+    }
+
+    .move-up { grid-column: 2; grid-row: 1; }
+    .move-left { grid-column: 1; grid-row: 2; }
+    .move-right { grid-column: 3; grid-row: 2; }
+    .move-down { grid-column: 2; grid-row: 3; }
+
+    .mobile-actions {
+      display: none;
+      position: absolute;
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      bottom: max(12px, env(safe-area-inset-bottom));
+      z-index: 12;
+      gap: 8px;
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+
+    .mobile-actions button {
+      min-height: 46px;
+      font-size: 13px;
+      border-radius: 14px;
+      margin: 0;
+      padding: 8px 10px;
+      color: var(--text);
+      background: rgba(38,55,87,0.92);
+      border: 1px solid rgba(255,255,255,0.14);
+      backdrop-filter: blur(8px);
+    }
+
+    .drawer-toggle {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      margin: -16px -16px 12px;
+      border-radius: 0;
+      background: rgba(105,167,255,0.98);
+      min-height: 44px;
+    }
+
+    .compact-title {
+      display: none;
+      position: absolute;
+      left: max(12px, env(safe-area-inset-left));
+      top: max(10px, env(safe-area-inset-top));
+      z-index: 8;
+      background: rgba(8, 12, 22, 0.76);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 13px;
+      padding: 8px 10px;
+      font-size: 12px;
+      color: var(--muted);
+      backdrop-filter: blur(8px);
+      max-width: 58vw;
+    }
+
+    @media (max-width: 760px) {
+      html, body {
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        -webkit-text-size-adjust: 100%;
+      }
+
+      body {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+      }
+
+      #app {
+        display: block;
+        height: 100dvh;
+        width: 100vw;
+      }
+
+      #stage {
+        position: fixed;
+        inset: 0;
+        height: 100dvh;
+        width: 100vw;
+      }
+
+      canvas {
+        width: 100vw !important;
+        height: 100dvh !important;
+        touch-action: none;
+      }
+
+      #controls {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 20;
+        max-height: 48dvh;
+        min-height: 168px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        border-right: 0;
+        border-top: 1px solid rgba(255,255,255,0.12);
+        border-radius: 20px 20px 0 0;
+        padding: 16px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+        background: rgba(12, 19, 36, 0.94);
+        backdrop-filter: blur(10px);
+        transform: translateY(calc(100% - 168px));
+        transition: transform 180ms ease;
+      }
+
+      #controls.open {
+        transform: translateY(0);
+      }
+
+      .drawer-toggle {
+        display: block;
+      }
+
+      #controls h1 {
+        font-size: 17px;
+        margin-bottom: 4px;
+      }
+
+      .subtitle {
+        font-size: 12px;
+        margin-bottom: 10px;
+      }
+
+      .section {
+        padding: 11px;
+        margin-bottom: 10px;
+        border-radius: 12px;
+      }
+
+      .section h2 {
+        font-size: 13px;
+        margin-bottom: 8px;
+      }
+
+      .two {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      label {
+        font-size: 11px;
+        margin-top: 7px;
+      }
+
+      .row {
+        grid-template-columns: 1fr 84px;
+        gap: 8px;
+      }
+
+      input[type="range"] {
+        min-height: 36px;
+      }
+
+      input[type="number"], select {
+        min-height: 42px;
+        font-size: 16px; /* prevents iOS zoom on focus */
+        border-radius: 10px;
+      }
+
+      button {
+        min-height: 44px;
+        font-size: 13px;
+        border-radius: 12px;
+      }
+
+      .metrics {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .metric {
+        padding: 8px;
+      }
+
+      .metric strong {
+        font-size: 16px;
+      }
+
+      .hint {
+        font-size: 11px;
+      }
+
+      .legend {
+        display: none;
+      }
+
+      .keyboard {
+        display: none;
+      }
+
+      .mobile-pad,
+      .mobile-actions,
+      .compact-title {
+        display: grid;
+      }
+
+      .compact-title {
+        display: block;
+      }
+
+      .mobile-pad {
+        bottom: max(78px, calc(78px + env(safe-area-inset-bottom)));
+      }
+
+      #controls.open ~ .mobile-pad,
+      #controls.open ~ .mobile-actions {
+        display: none;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .mobile-pad {
+        grid-template-columns: 46px 46px 46px;
+        grid-template-rows: 46px 46px 46px;
+        gap: 7px;
+        bottom: max(72px, calc(72px + env(safe-area-inset-bottom)));
+      }
+
+      .move-btn {
+        width: 46px;
+        height: 46px;
+        border-radius: 14px;
+      }
+
+      .mobile-actions button {
+        font-size: 12px;
+        min-height: 42px;
+      }
+
+      #controls {
+        transform: translateY(calc(100% - 154px));
+        min-height: 154px;
+      }
+    }
+
+  </style>
+</head>
+
+<body>
+  <div id="app">
+    <aside id="controls">
+      <button id="drawerToggle" class="drawer-toggle">Controls ▲</button>
+      <h1>Goalkeeper Optimizer</h1>
+      <div class="subtitle">
+        Move the ball. The keeper faces the ball and searches for the spot that blocks the highest percentage of the target.
+      </div>
+
+      <div class="section">
+        <h2>Units</h2>
+        <label>Display units</label>
+        <select id="unitMode">
+          <option value="metric">Metric: centimeters</option>
+          <option value="imperial">Imperial: inches</option>
+        </select>
+        <div class="hint">
+          The simulator keeps the math in meters internally, but displays inputs as centimeters or inches.
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>Real Dimensions</h2>
+        <div class="two">
+          <div>
+            <label>Goal width</label>
+            <input id="goalWidth" type="number" min="1" max="20" step="0.01" value="7.32">
+          </div>
+          <div>
+            <label>Goal height</label>
+            <input id="goalHeight" type="number" min="1" max="6" step="0.01" value="2.44">
+          </div>
+          <div>
+            <label>Field width</label>
+            <input id="fieldWidth" type="number" min="20" max="120" step="1" value="68">
+          </div>
+          <div>
+            <label>Field length</label>
+            <input id="fieldLength" type="number" min="30" max="130" step="1" value="105">
+          </div>
+        </div>
+        <button id="youthPreset" class="secondary">Youth goal preset: 18.5 × 6.5 ft</button>
+        <button id="adultPreset" class="secondary">Adult goal preset: 24 × 8 ft</button>
+        <div class="hint">
+          Adult FIFA goal is 732cm × 244cm, or about 288in × 96in.
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>Ball Location</h2>
+        <label>Left / right</label>
+        <div class="row">
+          <input id="ballX" type="range" min="-34" max="34" step="0.1" value="0">
+          <input id="ballXNum" type="number" min="-34" max="34" step="0.1" value="0">
+        </div>
+
+        <label>Distance from goal</label>
+        <div class="row">
+          <input id="ballY" type="range" min="-2" max="60" step="0.1" value="18">
+          <input id="ballYNum" type="number" min="-2" max="60" step="0.1" value="18">
+        </div>
+
+        <label>Keyboard step</label>
+        <div class="row">
+          <input id="keyStep" type="range" min="0.1" max="3" step="0.1" value="0.5">
+          <input id="keyStepNum" type="number" min="0.1" max="3" step="0.1" value="0.5">
+        </div>
+
+        <button id="centerShot" class="secondary">Center shot</button>
+        <button id="leftShot" class="secondary">Left angle shot</button>
+        <button id="rightShot" class="secondary">Right angle shot</button>
+        <button id="leftEndLine" class="secondary">Left end-line / near-post</button>
+        <button id="rightEndLine" class="secondary">Right end-line / near-post</button>
+      </div>
+
+      <div class="section">
+        <h2>Keeper Model</h2>
+        <label>Keeper blocking width / reach</label>
+        <div class="row">
+          <input id="keeperWidth" type="range" min="0.5" max="5" step="0.1" value="2.4">
+          <input id="keeperWidthNum" type="number" min="0.5" max="5" step="0.1" value="2.4">
+        </div>
+
+        <label>Keeper height</label>
+        <div class="row">
+          <input id="keeperHeight" type="range" min="0.8" max="4" step="0.1" value="2.2">
+          <input id="keeperHeightNum" type="number" min="0.8" max="4" step="0.1" value="2.2">
+        </div>
+
+        <label>Keeper visual size / body thickness</label>
+        <div class="row">
+          <input id="keeperBodySize" type="range" min="0.3" max="2.0" step="0.1" value="1.0">
+          <input id="keeperBodySizeNum" type="number" min="0.3" max="2.0" step="0.1" value="1.0">
+        </div>
+
+        <label>Minimum distance from ball</label>
+        <div class="row">
+          <input id="minBallDistance" type="range" min="0.5" max="8" step="0.1" value="2.0">
+          <input id="minBallDistanceNum" type="number" min="0.5" max="8" step="0.1" value="2.0">
+        </div>
+
+        <button id="smallKeeperPreset" class="secondary">Small keeper preset</button>
+        <button id="largeKeeperPreset" class="secondary">Large keeper preset</button>
+        <div class="hint">
+          The keeper is treated as a vertical blocking rectangle that always faces the ball. Width and height affect the blocking math; body size affects the visual model.
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>View</h2>
+        <label class="checkrow"><input id="showPyramid" type="checkbox" checked> Show pyramid lines</label>
+        <label class="checkrow"><input id="showHeatmap" type="checkbox" checked> Show goal open/blocked surface</label>
+        <label class="checkrow"><input id="showProjection" type="checkbox" checked> Show keeper projection</label>
+        <label class="checkrow"><input id="showTopDown" type="checkbox"> Top-down camera</label>
+      </div>
+
+      <div class="section">
+        <h2>Output</h2>
+        <div class="metrics">
+          <div class="metric"><strong id="openPct">--%</strong><span>Open target</span></div>
+          <div class="metric"><strong id="blockedPct">--%</strong><span>Blocked target</span></div>
+          <div class="metric"><strong id="keeperDepth">--</strong><span>Keeper depth</span></div>
+          <div class="metric"><strong id="shotAngle">--°</strong><span>Shot angle</span></div>
+          <div class="metric"><strong id="nearPostBiasMetric">--%</strong><span>Near-post bias</span></div>
+        </div>
+        <div class="hint" id="positionText">
+          Keeper searches depth and left/right position to maximize blocked target percentage.
+        </div>
+      </div>
+    </aside>
+
+    <main id="stage">
+      <div class="legend">
+        <div class="legend-row"><span class="swatch open"></span>Open target surface</div>
+        <div class="legend-row"><span class="swatch blocked"></span>Blocked by keeper</div>
+        <div class="legend-row"><span class="swatch pyramid"></span>Goal-corner-to-ball pyramid</div>
+        <div class="legend-row"><span class="swatch blue"></span>Ball, keeper, and optimal position</div>
+      </div>
+
+      <div class="keyboard">
+        <strong style="color: var(--text);">Move Ball</strong><br>
+        <span class="kbd">↑</span>/<span class="kbd">W</span> closer to goal<br>
+        <span class="kbd">↓</span>/<span class="kbd">S</span> farther from goal<br>
+        <span class="kbd">←</span>/<span class="kbd">A</span> screen-left<br>
+        <span class="kbd">→</span>/<span class="kbd">D</span> screen-right<br>
+        Shift = faster, Alt/Option = precise
+      </div>
+
+      <div class="compact-title">
+        <strong style="color: var(--text);">Goalkeeper Optimizer</strong><br>
+        Drag ball to move it. Drag field to rotate.
+      </div>
+
+      <div class="mobile-pad" aria-label="Move ball controls">
+        <button class="move-btn move-up" data-move="up" aria-label="Move ball closer to goal">↑</button>
+        <button class="move-btn move-left" data-move="left" aria-label="Move ball screen-left">←</button>
+        <button class="move-btn move-right" data-move="right" aria-label="Move ball screen-right">→</button>
+        <button class="move-btn move-down" data-move="down" aria-label="Move ball farther from goal">↓</button>
+      </div>
+
+      <div class="mobile-actions">
+        <button id="mobileLeftEnd">Left Post</button>
+        <button id="mobileCenter">Center</button>
+        <button id="mobileRightEnd">Right Post</button>
+      </div>
+
+    </main>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const stage = document.getElementById("stage");
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07101f);
+
+    const camera = new THREE.PerspectiveCamera(55, stage.clientWidth / stage.clientHeight, 0.1, 500);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0, 30, 16);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(stage.clientWidth, stage.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    stage.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 14, 1.2);
+    controls.enableDamping = true;
+    controls.enablePan = false;
+    controls.rotateSpeed = 0.7;
+    controls.zoomSpeed = 0.7;
+    controls.update();
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x203050, 1.65));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+    sun.position.set(12, 20, 18);
+    scene.add(sun);
+
+    const state = {
+      unitMode: "metric",
+      goalWidth: 7.32,
+      goalHeight: 2.44,
+      fieldWidth: 68,
+      fieldLength: 105,
+      ballX: 0,
+      ballY: 18,
+      keyStep: 0.5,
+      keeperWidth: 2.4,
+      keeperHeight: 2.2,
+      keeperBodySize: 1.0,
+      minBallDistance: 2.0
+    };
+
+    const ids = [
+      "unitMode", "goalWidth", "goalHeight", "fieldWidth", "fieldLength",
+      "ballX", "ballXNum", "ballY", "ballYNum", "keyStep", "keyStepNum",
+      "keeperWidth", "keeperWidthNum", "keeperHeight", "keeperHeightNum",
+      "keeperBodySize", "keeperBodySizeNum",
+      "minBallDistance", "minBallDistanceNum",
+      "showPyramid", "showHeatmap", "showProjection", "showTopDown"
+    ];
+
+    const el = {};
+    ids.forEach(id => el[id] = document.getElementById(id));
+
+    const fieldGroup = new THREE.Group();
+    const goalGroup = new THREE.Group();
+    const pyramidGroup = new THREE.Group();
+    const heatmapGroup = new THREE.Group();
+    const projectionGroup = new THREE.Group();
+    const keeperGroup = new THREE.Group();
+
+    scene.add(fieldGroup, goalGroup, pyramidGroup, heatmapGroup, projectionGroup, keeperGroup);
+
+    const ball = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 32, 16),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42 })
+    );
+    scene.add(ball);
+
+    // Invisible larger drag target so the ball is easy to grab on phone.
+    const ballDragTarget = new THREE.Mesh(
+      new THREE.SphereGeometry(1.05, 24, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false
+      })
+    );
+    ballDragTarget.name = "ballDragTarget";
+    scene.add(ballDragTarget);
+
+    const keeperMat = new THREE.MeshStandardMaterial({ color: 0x69a7ff, roughness: 0.55, transparent: true, opacity: 0.9 });
+    const keeperBody = new THREE.Mesh(new THREE.BoxGeometry(1, 0.16, 1), keeperMat);
+    const keeperHead = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 12), new THREE.MeshStandardMaterial({ color: 0x9cc8ff }));
+    keeperGroup.add(keeperBody, keeperHead);
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function clearGroup(group) {
+      while (group.children.length) {
+        const child = group.children.pop();
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+          else child.material.dispose();
+        }
+      }
+    }
+
+    function makeLine(points, color, opacity = 1) {
+      const geom = new THREE.BufferGeometry().setFromPoints(points);
+      const mat = new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity });
+      return new THREE.Line(geom, mat);
+    }
+
+    function cylinderBetween(a, b, radius, mat) {
+      const dir = new THREE.Vector3().subVectors(b, a);
+      const len = dir.length();
+      const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 16), mat);
+      cyl.position.copy(mid);
+      cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      return cyl;
+    }
+
+    function rebuildFieldAndGoal() {
+      clearGroup(fieldGroup);
+      clearGroup(goalGroup);
+
+      const fw = state.fieldWidth;
+      const fl = state.fieldLength;
+      const gw = state.goalWidth;
+      const gh = state.goalHeight;
+
+      const field = new THREE.Mesh(
+        new THREE.PlaneGeometry(fw, fl),
+        new THREE.MeshStandardMaterial({ color: 0x1f7a3b, roughness: 0.9, side: THREE.DoubleSide })
+      );
+      field.position.set(0, fl / 2, -0.025);
+      fieldGroup.add(field);
+
+      const lineColor = 0xffffff;
+      const xL = -fw / 2;
+      const xR = fw / 2;
+      const y0 = 0;
+      const y1 = fl;
+
+      const lines = [
+        [new THREE.Vector3(xL, y0, 0.01), new THREE.Vector3(xR, y0, 0.01)],
+        [new THREE.Vector3(xL, y1, 0.01), new THREE.Vector3(xR, y1, 0.01)],
+        [new THREE.Vector3(xL, y0, 0.01), new THREE.Vector3(xL, y1, 0.01)],
+        [new THREE.Vector3(xR, y0, 0.01), new THREE.Vector3(xR, y1, 0.01)]
+      ];
+
+      const boxW = Math.min(40.32, fw * 0.7);
+      const boxD = Math.min(16.5, fl * 0.25);
+      const sixW = Math.min(18.32, fw * 0.35);
+      const sixD = Math.min(5.5, fl * 0.12);
+
+      lines.push(
+        [new THREE.Vector3(-boxW/2, 0, 0.012), new THREE.Vector3(-boxW/2, boxD, 0.012)],
+        [new THREE.Vector3(boxW/2, 0, 0.012), new THREE.Vector3(boxW/2, boxD, 0.012)],
+        [new THREE.Vector3(-boxW/2, boxD, 0.012), new THREE.Vector3(boxW/2, boxD, 0.012)],
+        [new THREE.Vector3(-sixW/2, 0, 0.013), new THREE.Vector3(-sixW/2, sixD, 0.013)],
+        [new THREE.Vector3(sixW/2, 0, 0.013), new THREE.Vector3(sixW/2, sixD, 0.013)],
+        [new THREE.Vector3(-sixW/2, sixD, 0.013), new THREE.Vector3(sixW/2, sixD, 0.013)]
+      );
+
+      lines.forEach(seg => fieldGroup.add(makeLine(seg, lineColor, 0.52)));
+
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+      goalGroup.add(cylinderBetween(new THREE.Vector3(-gw/2, 0, 0), new THREE.Vector3(-gw/2, 0, gh), 0.07, postMat));
+      goalGroup.add(cylinderBetween(new THREE.Vector3(gw/2, 0, 0), new THREE.Vector3(gw/2, 0, gh), 0.07, postMat));
+      goalGroup.add(cylinderBetween(new THREE.Vector3(-gw/2, 0, gh), new THREE.Vector3(gw/2, 0, gh), 0.07, postMat));
+
+      const net = new THREE.Mesh(
+        new THREE.PlaneGeometry(gw, gh),
+        new THREE.MeshBasicMaterial({ color: 0xdde8ff, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
+      );
+      net.rotation.x = Math.PI / 2;
+      net.position.set(0, -0.08, gh / 2);
+      goalGroup.add(net);
+
+      updateSliderRanges();
+    }
+
+    function setRangeDisplay(idRange, idNum, minMeters, maxMeters, stepMeters) {
+      el[idRange].min = el[idNum].min = toDisplay(minMeters);
+      el[idRange].max = el[idNum].max = toDisplay(maxMeters);
+      el[idRange].step = el[idNum].step = Math.max(toDisplay(stepMeters), state.unitMode === "imperial" ? 0.25 : 1);
+    }
+
+    function updateSliderRanges() {
+      // Give the coach room to demonstrate end-line and outside-post situations.
+      // The playable field is still drawn at fieldWidth/fieldLength, but the ball controls
+      // can move a bit outside the lines for teaching.
+      const half = state.fieldWidth / 2;
+      const extraWide = Math.max(state.goalWidth * 1.25, state.fieldWidth * 0.08);
+      const minX = -half - extraWide;
+      const maxX = half + extraWide;
+
+      // Allow the ball onto/slightly behind the goal line so the keeper's near-post
+      // behavior can be tested.
+      const minY = -Math.max(2, state.goalWidth * 0.25);
+
+      setRangeDisplay("ballX", "ballXNum", minX, maxX, 0.1);
+      setRangeDisplay("ballY", "ballYNum", minY, state.fieldLength, 0.1);
+      setRangeDisplay("keyStep", "keyStepNum", 0.1, 3, 0.1);
+      setRangeDisplay("keeperWidth", "keeperWidthNum", 0.5, 5, 0.1);
+      setRangeDisplay("keeperHeight", "keeperHeightNum", 0.8, 4, 0.1);
+      setRangeDisplay("keeperBodySize", "keeperBodySizeNum", 0.3, 2.0, 0.1);
+      setRangeDisplay("minBallDistance", "minBallDistanceNum", 0.5, 8, 0.1);
+
+      state.ballX = clamp(state.ballX, minX, maxX);
+      state.ballY = clamp(state.ballY, minY, state.fieldLength);
+    }
+
+    function unitFactor() {
+      return state.unitMode === "imperial" ? 39.3700787402 : 100;
+    }
+
+    function unitLabel() {
+      return state.unitMode === "imperial" ? "in" : "cm";
+    }
+
+    function toDisplay(meters) {
+      return meters * unitFactor();
+    }
+
+    function fromDisplay(displayValue) {
+      return displayValue / unitFactor();
+    }
+
+    function displayDecimals() {
+      return state.unitMode === "imperial" ? 1 : 0;
+    }
+
+    function fmt(meters) {
+      return toDisplay(meters).toFixed(displayDecimals());
+    }
+
+    function syncUI() {
+      el.unitMode.value = state.unitMode;
+
+      el.goalWidth.value = fmt(state.goalWidth);
+      el.goalHeight.value = fmt(state.goalHeight);
+      el.fieldWidth.value = fmt(state.fieldWidth);
+      el.fieldLength.value = fmt(state.fieldLength);
+
+      el.ballX.value = el.ballXNum.value = fmt(state.ballX);
+      el.ballY.value = el.ballYNum.value = fmt(state.ballY);
+      el.keyStep.value = el.keyStepNum.value = fmt(state.keyStep);
+      el.keeperWidth.value = el.keeperWidthNum.value = fmt(state.keeperWidth);
+      el.keeperHeight.value = el.keeperHeightNum.value = fmt(state.keeperHeight);
+      el.keeperBodySize.value = el.keeperBodySizeNum.value = fmt(state.keeperBodySize);
+      el.minBallDistance.value = el.minBallDistanceNum.value = fmt(state.minBallDistance);
+    }
+
+    function getGoalCorners() {
+      const gw = state.goalWidth;
+      const gh = state.goalHeight;
+      return [
+        new THREE.Vector3(-gw/2, 0, 0),
+        new THREE.Vector3(gw/2, 0, 0),
+        new THREE.Vector3(-gw/2, 0, gh),
+        new THREE.Vector3(gw/2, 0, gh)
+      ];
+    }
+
+    function nearPostBias() {
+      // End-line / near-post rule:
+      // When the ball is close to the goal line and wide, the keeper should
+      // protect the near post instead of drifting back toward the cone centerline.
+      const halfGoal = state.goalWidth / 2;
+      const absX = Math.abs(state.ballX);
+
+      // Treat anything on or behind the goal line as maximum "close to line."
+      // The bias fades out as the ball moves roughly one goal-width away.
+      const yForBias = Math.max(0, state.ballY);
+      const closeToLine = 1 - clamp(yForBias / Math.max(state.goalWidth * 1.05, 0.001), 0, 1);
+
+      // Bias starts when the ball is around the outer third of the goal mouth,
+      // and becomes full when the ball is near/outside the post.
+      const wideAmount = clamp((absX - halfGoal * 0.45) / Math.max(halfGoal * 0.55, 0.001), 0, 1);
+
+      // Smooth the blend so it does not twitch.
+      const raw = closeToLine * wideAmount;
+      return raw * raw * (3 - 2 * raw);
+    }
+
+    function goalLineAnchorX() {
+      // Normally the keeper's goal-line anchor is the center of the goal.
+      // Near the end line and wide, the anchor shifts toward the near post.
+      const bias = nearPostBias();
+      const side = state.ballX >= 0 ? 1 : -1;
+
+      const halfGoal = state.goalWidth / 2;
+
+      // Keep the keeper centered slightly inside the post, not outside it.
+      // This represents protecting the near post while still covering some cutback angle.
+      const nearPostKeeperCenter = side * Math.max(0, halfGoal - state.keeperWidth * 0.35);
+
+      return nearPostKeeperCenter * bias;
+    }
+
+    function makeKeeperCenter(x, depth) {
+      return new THREE.Vector3(x, Math.max(0, depth), 0);
+    }
+
+    function coachingCenterAtDepth(depth) {
+      // Fallback / seed path:
+      // cone-center with near-post-biased anchor.
+      const effectiveBallY = Math.max(state.ballY, state.goalWidth * 0.35);
+      const t = clamp(depth / Math.max(effectiveBallY, 0.001), 0, 1);
+      const anchorX = goalLineAnchorX();
+      const x = anchorX * (1 - t) + state.ballX * t;
+      return makeKeeperCenter(x, depth);
+    }
+
+    function keeperAxes(center) {
+      const toBall = new THREE.Vector3(state.ballX - center.x, state.ballY - center.y, 0);
+      if (toBall.lengthSq() < 0.00001) toBall.set(0, 1, 0);
+      const normal = toBall.normalize();
+
+      // Horizontal axis across the keeper's body, perpendicular to the ball-facing direction.
+      const right = new THREE.Vector3(-normal.y, normal.x, 0).normalize();
+      const up = new THREE.Vector3(0, 0, 1);
+
+      return { normal, right, up };
+    }
+
+    function keeperCorners(center) {
+      const { right, up } = keeperAxes(center);
+      const halfW = state.keeperWidth / 2;
+      const h = state.keeperHeight;
+
+      return [
+        center.clone().addScaledVector(right, -halfW).addScaledVector(up, 0),
+        center.clone().addScaledVector(right, halfW).addScaledVector(up, 0),
+        center.clone().addScaledVector(right, -halfW).addScaledVector(up, h),
+        center.clone().addScaledVector(right, halfW).addScaledVector(up, h)
+      ];
+    }
+
+    function rayBlockedByKeeper(goalPoint, center) {
+      const ballPoint = new THREE.Vector3(state.ballX, state.ballY, 0.32);
+      const ray = new THREE.Vector3().subVectors(goalPoint, ballPoint);
+      const { normal, right } = keeperAxes(center);
+
+      const denom = ray.dot(normal);
+      if (Math.abs(denom) < 0.000001) return false;
+
+      const t = new THREE.Vector3().subVectors(center, ballPoint).dot(normal) / denom;
+      if (t <= 0 || t >= 1) return false;
+
+      const hit = ballPoint.clone().addScaledVector(ray, t);
+      const local = hit.clone().sub(center);
+      const u = local.dot(right);
+      const z = hit.z;
+
+      return Math.abs(u) <= state.keeperWidth / 2 && z >= 0 && z <= state.keeperHeight;
+    }
+
+    function goalCellAngularWeight(goalPoint, cellArea) {
+      // Apparent target size from the ball's perspective.
+      // For a flat goal face, a small patch contributes roughly:
+      //   projected_area / distance^2
+      // where projected_area = cellArea * cos(theta).
+      //
+      // This matters a lot on left/right angle shots: a far-post rectangle may
+      // look large on the flat goal grid, but from the ball it may be a smaller
+      // angular target than it appears.
+      const ballPoint = new THREE.Vector3(state.ballX, state.ballY, 0.32);
+      const toBall = ballPoint.clone().sub(goalPoint);
+      const distSq = Math.max(0.000001, toBall.lengthSq());
+      const dist = Math.sqrt(distSq);
+
+      // Goal face normal points toward the field, positive Y.
+      const normal = new THREE.Vector3(0, 1, 0);
+      const cosTheta = Math.max(0, normal.dot(toBall.clone().normalize()));
+
+      return (cellArea * cosTheta) / distSq;
+    }
+
+    function evaluateKeeperCenter(center, cols = 46, rows = 18) {
+      let blockedWeight = 0;
+      let totalWeight = 0;
+
+      const cellW = state.goalWidth / cols;
+      const cellH = state.goalHeight / rows;
+      const cellArea = cellW * cellH;
+
+      for (let i = 0; i < cols; i++) {
+        const x = -state.goalWidth / 2 + state.goalWidth * (i + 0.5) / cols;
+        for (let j = 0; j < rows; j++) {
+          const z = state.goalHeight * (j + 0.5) / rows;
+          const gp = new THREE.Vector3(x, 0, z);
+          const w = goalCellAngularWeight(gp, cellArea);
+          totalWeight += w;
+          if (rayBlockedByKeeper(gp, center)) blockedWeight += w;
+        }
+      }
+
+      const blockedPct = totalWeight > 0 ? blockedWeight / totalWeight : 0;
+      return { center, blockedPct, openPct: 1 - blockedPct };
+    }
+
+    function evaluateDepth(depth, cols = 46, rows = 18) {
+      return evaluateKeeperCenter(coachingCenterAtDepth(depth), cols, rows);
+    }
+
+    function legalKeeperXRange(depth) {
+      const halfGoal = state.goalWidth / 2;
+      const halfKeeper = state.keeperWidth / 2;
+
+      // Keeper can move a little outside the posts when coming out,
+      // but should not drift unrealistically across the whole field.
+      const outAllowance = Math.min(state.goalWidth * 0.75, depth * 0.45 + state.goalWidth * 0.15);
+
+      return {
+        minX: -halfGoal - outAllowance + halfKeeper * 0.20,
+        maxX: halfGoal + outAllowance - halfKeeper * 0.20
+      };
+    }
+
+    function keeperBallDistanceOk(center) {
+      const dx = state.ballX - center.x;
+      const dy = state.ballY - center.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      return dist >= state.minBallDistance;
+    }
+
+    function findOptimalKeeper() {
+      // Primary objective:
+      // maximize blocked target percentage, as close to 100% as possible.
+      //
+      // This searches both:
+      //   1. keeper depth
+      //   2. keeper left/right position
+      //
+      // Near-post behavior now emerges naturally: if the ball is tight to the
+      // end line, the position that blocks the most target is usually close
+      // to the near post.
+      const bias = nearPostBias();
+
+      const maxByBall = Math.max(0, state.ballY - state.minBallDistance);
+      const normalMaxByGoal = Math.max(0, state.goalWidth * 1.55);
+      const nearPostMaxByGoal = Math.max(0, state.goalWidth * 0.38);
+      const maxByGoal = normalMaxByGoal * (1 - bias) + nearPostMaxByGoal * bias;
+      const maxDepth = Math.max(0, Math.min(state.fieldLength, maxByBall, maxByGoal));
+
+      let best = null;
+
+      // Seed with the old coaching path so central shots still behave sensibly.
+      const depthSamples = 48;
+      const xSamples = 55;
+
+      for (let di = 0; di <= depthSamples; di++) {
+        const depth = maxDepth * di / depthSamples;
+        const range = legalKeeperXRange(depth);
+
+        // Search across lateral positions.
+        for (let xi = 0; xi <= xSamples; xi++) {
+          const x = range.minX + (range.maxX - range.minX) * xi / xSamples;
+          const center = makeKeeperCenter(x, depth);
+          if (!keeperBallDistanceOk(center)) continue;
+
+          const result = evaluateKeeperCenter(center, 34, 14);
+
+          // Strongly prioritize blocking target area.
+          // Tiny secondary preferences only break ties:
+          // - stay closer to a sensible coaching path
+          // - don't stand unnecessarily far out
+          const coaching = coachingCenterAtDepth(depth);
+          const lateralPenalty = Math.abs(center.x - coaching.x) / Math.max(state.goalWidth, 0.001);
+          const depthPenalty = maxDepth > 0 ? depth / maxDepth : 0;
+          const score = result.blockedPct - lateralPenalty * 0.006 - depthPenalty * 0.001;
+
+          if (!best || score > best.score) {
+            best = { depth, score, ...result };
+          }
+        }
+      }
+
+      // Also evaluate the exact coaching path as a candidate.
+      for (let di = 0; di <= depthSamples; di++) {
+        const depth = maxDepth * di / depthSamples;
+        const center = coachingCenterAtDepth(depth);
+        if (!keeperBallDistanceOk(center)) continue;
+        const result = evaluateKeeperCenter(center, 34, 14);
+        const score = result.blockedPct - 0.0005;
+        if (!best || score > best.score) {
+          best = { depth, score, ...result };
+        }
+      }
+
+      if (!best) {
+        best = { depth: 0, score: 0, ...evaluateKeeperCenter(makeKeeperCenter(goalLineAnchorX(), 0), 34, 14) };
+      }
+
+      // Refine around the best point with higher local resolution.
+      let refined = best;
+      const radiusX = Math.max(state.goalWidth * 0.35, state.keeperWidth);
+      const radiusY = Math.max(state.goalWidth * 0.20, 0.5);
+
+      for (let pass = 0; pass < 2; pass++) {
+        const localX = radiusX / (pass + 1);
+        const localY = radiusY / (pass + 1);
+        for (let di = -10; di <= 10; di++) {
+          const depth = clamp(refined.center.y + localY * di / 10, 0, maxDepth);
+          const range = legalKeeperXRange(depth);
+          for (let xi = -10; xi <= 10; xi++) {
+            const x = clamp(refined.center.x + localX * xi / 10, range.minX, range.maxX);
+            const center = makeKeeperCenter(x, depth);
+            if (!keeperBallDistanceOk(center)) continue;
+
+            const result = evaluateKeeperCenter(center, 46, 18);
+            const coaching = coachingCenterAtDepth(depth);
+            const lateralPenalty = Math.abs(center.x - coaching.x) / Math.max(state.goalWidth, 0.001);
+            const score = result.blockedPct - lateralPenalty * 0.004;
+
+            if (score > refined.score) {
+              refined = { depth, score, ...result };
+            }
+          }
+        }
+      }
+
+      // Recalculate best with higher resolution for displayed metric.
+      const precise = evaluateKeeperCenter(refined.center, 72, 32);
+      return { ...refined, depth: refined.center.y, ...precise };
+    }
+
+    function drawPyramid() {
+      clearGroup(pyramidGroup);
+      if (!el.showPyramid.checked) return;
+
+      const ballPoint = new THREE.Vector3(state.ballX, state.ballY, 0.32);
+      const corners = getGoalCorners();
+
+      corners.forEach(c => pyramidGroup.add(makeLine([c, ballPoint], 0xffd166, 0.86)));
+      pyramidGroup.add(makeLine([corners[0], corners[1], corners[3], corners[2], corners[0]], 0xffd166, 0.72));
+
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffd166,
+        transparent: true,
+        opacity: 0.045,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+
+      [
+        [corners[0], corners[1], ballPoint],
+        [corners[1], corners[3], ballPoint],
+        [corners[3], corners[2], ballPoint],
+        [corners[2], corners[0], ballPoint]
+      ].forEach(face => {
+        const geom = new THREE.BufferGeometry().setFromPoints(face);
+        geom.setIndex([0, 1, 2]);
+        geom.computeVertexNormals();
+        pyramidGroup.add(new THREE.Mesh(geom, mat.clone()));
+      });
+    }
+
+    function drawGoalSurface(best) {
+      clearGroup(heatmapGroup);
+      if (!el.showHeatmap.checked) return;
+
+      const cols = 34;
+      const rows = 15;
+      const cellW = state.goalWidth / cols;
+      const cellH = state.goalHeight / rows;
+
+      for (let i = 0; i < cols; i++) {
+        const x = -state.goalWidth / 2 + cellW * (i + 0.5);
+        for (let j = 0; j < rows; j++) {
+          const z = cellH * (j + 0.5);
+          const blocked = rayBlockedByKeeper(new THREE.Vector3(x, 0, z), best.center);
+
+          const importance = goalCellAngularWeight(new THREE.Vector3(x, 0, z), cellW * cellH);
+          const normalized = Math.min(1, importance * 900);
+          const mesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(cellW * 0.86, cellH * 0.82),
+            new THREE.MeshBasicMaterial({
+              color: blocked ? 0x61d394 : 0xff6b6b,
+              transparent: true,
+              opacity: (blocked ? 0.30 : 0.22) + normalized * 0.28,
+              side: THREE.DoubleSide,
+              depthWrite: false
+            })
+          );
+          mesh.rotation.x = Math.PI / 2;
+          mesh.position.set(x, 0.035, z);
+          heatmapGroup.add(mesh);
+        }
+      }
+    }
+
+    function drawProjection(best) {
+      clearGroup(projectionGroup);
+      if (!el.showProjection.checked) return;
+
+      const ballPoint = new THREE.Vector3(state.ballX, state.ballY, 0.32);
+      const corners = keeperCorners(best.center);
+
+      const projected = [];
+      for (const c of corners) {
+        const dir = c.clone().sub(ballPoint);
+        const t = (0 - ballPoint.y) / dir.y;
+        projected.push(ballPoint.clone().addScaledVector(dir, t));
+      }
+
+      const xs = projected.map(p => clamp(p.x, -state.goalWidth / 2, state.goalWidth / 2));
+      const zs = projected.map(p => clamp(p.z, 0, state.goalHeight));
+      const xMin = Math.min(...xs), xMax = Math.max(...xs);
+      const zMin = Math.min(...zs), zMax = Math.max(...zs);
+
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(Math.max(0.01, xMax - xMin), Math.max(0.01, zMax - zMin)),
+        new THREE.MeshBasicMaterial({
+          color: 0x69a7ff,
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      mesh.rotation.x = Math.PI / 2;
+      mesh.position.set((xMin + xMax) / 2, 0.055, (zMin + zMax) / 2);
+      projectionGroup.add(mesh);
+
+      projectionGroup.add(makeLine([
+        new THREE.Vector3(xMin, 0.06, zMin),
+        new THREE.Vector3(xMax, 0.06, zMin),
+        new THREE.Vector3(xMax, 0.06, zMax),
+        new THREE.Vector3(xMin, 0.06, zMax),
+        new THREE.Vector3(xMin, 0.06, zMin)
+      ], 0x69a7ff, 0.9));
+    }
+
+    function updateKeeper(best) {
+      const center = best.center;
+      const { normal } = keeperAxes(center);
+
+      keeperGroup.position.copy(center);
+
+      // Width and height are the real blocking dimensions.
+      // Body size controls the visual depth/thickness only.
+      keeperBody.scale.set(state.keeperWidth, state.keeperBodySize, state.keeperHeight);
+      keeperBody.position.set(0, 0, state.keeperHeight / 2);
+
+      const headScale = Math.max(0.75, Math.min(1.45, state.keeperBodySize));
+      keeperHead.scale.setScalar(headScale);
+      keeperHead.position.set(0, 0, state.keeperHeight + 0.24 * headScale);
+
+      // Rotate the keeper so the front face always points at the ball.
+      const yaw = Math.atan2(normal.y, normal.x);
+      keeperGroup.rotation.set(0, 0, yaw - Math.PI / 2);
+    }
+
+    function shotAngleDeg() {
+      const left = Math.atan2((-state.goalWidth / 2) - state.ballX, state.ballY);
+      const right = Math.atan2((state.goalWidth / 2) - state.ballX, state.ballY);
+      return Math.abs((right - left) * 180 / Math.PI);
+    }
+
+    function updateCamera() {
+      if (el.showTopDown.checked) {
+        camera.position.set(0, state.fieldLength / 2, Math.max(state.fieldLength * 0.72, 45));
+        controls.target.set(0, state.fieldLength / 2, 0);
+      } else {
+        const isMobile = window.matchMedia("(max-width: 760px)").matches;
+        if (isMobile) {
+          camera.position.lerp(new THREE.Vector3(0, Math.min(30, state.ballY + 11), 13), 0.14);
+          controls.target.lerp(new THREE.Vector3(0, Math.min(state.ballY / 2, 18), 1.1), 0.14);
+        } else {
+          camera.position.lerp(new THREE.Vector3(0, Math.min(34, state.ballY + 12), 16), 0.12);
+          controls.target.lerp(new THREE.Vector3(0, Math.min(state.ballY / 2, 22), 1.2), 0.12);
+        }
+      }
+      controls.update();
+    }
+
+    function update() {
+      updateSliderRanges();
+      syncUI();
+
+      ball.position.set(state.ballX, state.ballY, 0.32);
+      ballDragTarget.position.copy(ball.position);
+
+      const best = findOptimalKeeper();
+      updateKeeper(best);
+
+      drawPyramid();
+      drawGoalSurface(best);
+      drawProjection(best);
+
+      document.getElementById("openPct").textContent = `${(best.openPct * 100).toFixed(1)}%`;
+      document.getElementById("blockedPct").textContent = `${(best.blockedPct * 100).toFixed(1)}%`;
+      document.getElementById("keeperDepth").textContent = `${fmt(best.depth)} ${unitLabel()}`;
+      document.getElementById("shotAngle").textContent = `${shotAngleDeg().toFixed(1)}°`;
+      const nearPostEl = document.getElementById("nearPostBiasMetric");
+      if (nearPostEl) nearPostEl.textContent = `${(nearPostBias() * 100).toFixed(0)}%`;
+
+      document.getElementById("positionText").textContent =
+        `Optimal keeper: x=${fmt(best.center.x)} ${unitLabel()}, y=${fmt(best.center.y)} ${unitLabel()}. Target blocked: ${(best.blockedPct * 100).toFixed(1)}%. Keeper is facing the ball.`;
+
+      updateCamera();
+    }
+
+    function bindNumber(id, key, rebuild = false) {
+      el[id].addEventListener("input", () => {
+        const raw = parseFloat(el[id].value);
+        if (!Number.isNaN(raw)) {
+          state[key] = fromDisplay(raw);
+        }
+        if (rebuild) rebuildFieldAndGoal();
+        update();
+      });
+    }
+
+    function bindPair(rangeId, numId, key) {
+      const apply = v => {
+        const raw = parseFloat(v);
+        if (!Number.isNaN(raw)) {
+          state[key] = fromDisplay(raw);
+        }
+        update();
+      };
+      el[rangeId].addEventListener("input", e => apply(e.target.value));
+      el[numId].addEventListener("input", e => apply(e.target.value));
+    }
+
+    el.unitMode.addEventListener("change", () => {
+      state.unitMode = el.unitMode.value;
+      updateSliderRanges();
+      syncUI();
+      update();
+    });
+
+    bindNumber("goalWidth", "goalWidth", true);
+    bindNumber("goalHeight", "goalHeight", true);
+    bindNumber("fieldWidth", "fieldWidth", true);
+    bindNumber("fieldLength", "fieldLength", true);
+
+    bindPair("ballX", "ballXNum", "ballX");
+    bindPair("ballY", "ballYNum", "ballY");
+    bindPair("keyStep", "keyStepNum", "keyStep");
+    bindPair("keeperWidth", "keeperWidthNum", "keeperWidth");
+    bindPair("keeperHeight", "keeperHeightNum", "keeperHeight");
+    bindPair("keeperBodySize", "keeperBodySizeNum", "keeperBodySize");
+    bindPair("minBallDistance", "minBallDistanceNum", "minBallDistance");
+
+    ["showPyramid", "showHeatmap", "showProjection", "showTopDown"].forEach(id => {
+      el[id].addEventListener("change", update);
+    });
+
+    document.getElementById("adultPreset").addEventListener("click", () => {
+      state.goalWidth = 7.32;
+      state.goalHeight = 2.44;
+      rebuildFieldAndGoal();
+      update();
+    });
+
+    document.getElementById("youthPreset").addEventListener("click", () => {
+      state.goalWidth = 5.64;   // 18.5 ft
+      state.goalHeight = 1.98;  // 6.5 ft
+      rebuildFieldAndGoal();
+      update();
+    });
+
+    document.getElementById("centerShot").addEventListener("click", () => {
+      state.ballX = 0;
+      state.ballY = Math.min(18, state.fieldLength);
+      update();
+    });
+
+    document.getElementById("leftShot").addEventListener("click", () => {
+      state.ballX = -Math.min(state.fieldWidth * 0.22, 14);
+      state.ballY = Math.min(20, state.fieldLength);
+      update();
+    });
+
+    document.getElementById("rightShot").addEventListener("click", () => {
+      state.ballX = Math.min(state.fieldWidth * 0.22, 14);
+      state.ballY = Math.min(20, state.fieldLength);
+      update();
+    });
+
+    document.getElementById("leftEndLine").addEventListener("click", () => {
+      state.ballX = -state.goalWidth * 0.75;
+      state.ballY = 0.15;
+      update();
+    });
+
+    document.getElementById("rightEndLine").addEventListener("click", () => {
+      state.ballX = state.goalWidth * 0.75;
+      state.ballY = 0.15;
+      update();
+    });
+
+    document.getElementById("smallKeeperPreset").addEventListener("click", () => {
+      state.keeperWidth = 1.7;
+      state.keeperHeight = 1.5;
+      state.keeperBodySize = 0.8;
+      update();
+    });
+
+    document.getElementById("largeKeeperPreset").addEventListener("click", () => {
+      state.keeperWidth = 3.0;
+      state.keeperHeight = 2.4;
+      state.keeperBodySize = 1.2;
+      update();
+    });
+
+    function ballBounds() {
+      const half = state.fieldWidth / 2;
+      const extraWide = Math.max(state.goalWidth * 1.25, state.fieldWidth * 0.08);
+      const minY = -Math.max(2, state.goalWidth * 0.25);
+      return {
+        minX: -half - extraWide,
+        maxX: half + extraWide,
+        minY,
+        maxY: state.fieldLength
+      };
+    }
+
+    function moveBallScreen(direction, multiplier = 1) {
+      const step = state.keyStep * multiplier;
+      let dx = 0;
+      let dy = 0;
+
+      if (direction === "left") dx = step;       // screen-left in default camera
+      if (direction === "right") dx = -step;     // screen-right in default camera
+      if (direction === "up") dy = -step;        // closer to goal
+      if (direction === "down") dy = step;       // farther from goal
+
+      const b = ballBounds();
+      state.ballX = clamp(state.ballX + dx, b.minX, b.maxX);
+      state.ballY = clamp(state.ballY + dy, b.minY, b.maxY);
+      update();
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const groundHit = new THREE.Vector3();
+    let draggingBall = false;
+    let draggingPointerId = null;
+
+    function setPointerFromEvent(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function pointerHitsBall(event) {
+      setPointerFromEvent(event);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObject(ballDragTarget, false);
+      return hits.length > 0;
+    }
+
+    function pointerGroundPoint(event) {
+      setPointerFromEvent(event);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hit = raycaster.ray.intersectPlane(groundPlane, groundHit);
+      return hit ? groundHit : null;
+    }
+
+    function moveBallToGroundPoint(point) {
+      // Dragging is constrained to the field plane: z is ignored and the ball
+      // always stays at ground height visually.
+      const b = ballBounds();
+      state.ballX = clamp(point.x, b.minX, b.maxX);
+      state.ballY = clamp(point.y, b.minY, b.maxY);
+      update();
+    }
+
+    function setupBallDragging() {
+      const canvas = renderer.domElement;
+
+      canvas.addEventListener("pointerdown", event => {
+        if (!pointerHitsBall(event)) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        draggingBall = true;
+        draggingPointerId = event.pointerId;
+        controls.enabled = false;
+        canvas.classList.add("dragging");
+        canvas.setPointerCapture(event.pointerId);
+
+        const point = pointerGroundPoint(event);
+        if (point) moveBallToGroundPoint(point);
+      }, { passive: false });
+
+      canvas.addEventListener("pointermove", event => {
+        if (!draggingBall || event.pointerId !== draggingPointerId) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        const point = pointerGroundPoint(event);
+        if (point) moveBallToGroundPoint(point);
+      }, { passive: false });
+
+      function endDrag(event) {
+        if (!draggingBall || event.pointerId !== draggingPointerId) return;
+
+        draggingBall = false;
+        draggingPointerId = null;
+        controls.enabled = true;
+        canvas.classList.remove("dragging");
+
+        try {
+          canvas.releasePointerCapture(event.pointerId);
+        } catch (_) {}
+      }
+
+      canvas.addEventListener("pointerup", endDrag);
+      canvas.addEventListener("pointercancel", endDrag);
+      canvas.addEventListener("lostpointercapture", () => {
+        draggingBall = false;
+        draggingPointerId = null;
+        controls.enabled = true;
+        canvas.classList.remove("dragging");
+      });
+    }
+
+    function setupMobileControls() {
+      const controlsPanel = document.getElementById("controls");
+      const drawerToggle = document.getElementById("drawerToggle");
+
+      if (drawerToggle) {
+        drawerToggle.addEventListener("click", () => {
+          controlsPanel.classList.toggle("open");
+          drawerToggle.textContent = controlsPanel.classList.contains("open") ? "Controls ▼" : "Controls ▲";
+        });
+      }
+
+      let holdTimer = null;
+      let repeatTimer = null;
+
+      function stopHold() {
+        if (holdTimer) clearTimeout(holdTimer);
+        if (repeatTimer) clearInterval(repeatTimer);
+        holdTimer = null;
+        repeatTimer = null;
+      }
+
+      document.querySelectorAll(".move-btn").forEach(btn => {
+        const dir = btn.dataset.move;
+
+        btn.addEventListener("pointerdown", event => {
+          event.preventDefault();
+          event.stopPropagation();
+          btn.setPointerCapture(event.pointerId);
+          moveBallScreen(dir, 1);
+
+          holdTimer = setTimeout(() => {
+            repeatTimer = setInterval(() => moveBallScreen(dir, 1), 80);
+          }, 250);
+        }, { passive: false });
+
+        btn.addEventListener("pointerup", stopHold);
+        btn.addEventListener("pointercancel", stopHold);
+        btn.addEventListener("pointerleave", stopHold);
+      });
+
+      const leftEnd = document.getElementById("mobileLeftEnd");
+      const center = document.getElementById("mobileCenter");
+      const rightEnd = document.getElementById("mobileRightEnd");
+
+      if (leftEnd) {
+        leftEnd.addEventListener("click", () => {
+          state.ballX = -state.goalWidth * 0.75;
+          state.ballY = 0.15;
+          update();
+        });
+      }
+
+      if (center) {
+        center.addEventListener("click", () => {
+          state.ballX = 0;
+          state.ballY = Math.min(18, state.fieldLength);
+          update();
+        });
+      }
+
+      if (rightEnd) {
+        rightEnd.addEventListener("click", () => {
+          state.ballX = state.goalWidth * 0.75;
+          state.ballY = 0.15;
+          update();
+        });
+      }
+    }
+
+    window.addEventListener("keydown", event => {
+      const tag = document.activeElement?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+
+      let dx = 0, dy = 0;
+      const step = event.shiftKey ? state.keyStep * 3 : event.altKey ? state.keyStep * 0.25 : state.keyStep;
+
+      switch (event.key) {
+        case "ArrowLeft":
+        case "a":
+        case "A":
+          // Screen-left in the default camera corresponds to increasing world X.
+          dx = step;
+          break;
+        case "ArrowRight":
+        case "d":
+        case "D":
+          // Screen-right in the default camera corresponds to decreasing world X.
+          dx = -step;
+          break;
+        case "ArrowUp":
+        case "w":
+        case "W":
+          dy = -step;
+          break;
+        case "ArrowDown":
+        case "s":
+        case "S":
+          dy = step;
+          break;
+        default:
+          return;
+      }
+
+      event.preventDefault();
+      const b = ballBounds();
+      state.ballX = clamp(state.ballX + dx, b.minX, b.maxX);
+      state.ballY = clamp(state.ballY + dy, b.minY, b.maxY);
+      update();
+    });
+
+    stage.addEventListener("pointerdown", (event) => {
+      if (draggingBall) return;
+      if (event.target.closest?.(".mobile-pad, .mobile-actions, #controls")) return;
+      if (document.activeElement?.blur) document.activeElement.blur();
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = stage.clientWidth / stage.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(stage.clientWidth, stage.clientHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    setupBallDragging();
+    setupMobileControls();
+    rebuildFieldAndGoal();
+    syncUI();
+    update();
+    animate();
+  </script>
+</body>
+</html>
